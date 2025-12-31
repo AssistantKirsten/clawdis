@@ -386,6 +386,8 @@ export type ClawdisConfig = {
       to?: string;
       /** Override the heartbeat prompt body (default: "HEARTBEAT"). */
       prompt?: string;
+      /** Auto-continue conversation on gateway restart (default: true). */
+      continueOnRestart?: boolean;
     };
     /** Max concurrent agent runs across all conversations. Default: 1 (sequential). */
     maxConcurrent?: number;
@@ -539,6 +541,7 @@ const HeartbeatSchema = z
       .optional(),
     to: z.string().optional(),
     prompt: z.string().optional(),
+    continueOnRestart: z.boolean().optional(),
   })
   .superRefine((val, ctx) => {
     if (!val.every) return;

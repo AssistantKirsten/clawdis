@@ -1,6 +1,7 @@
 import { chunkText } from "../auto-reply/chunk.js";
 import {
   HEARTBEAT_PROMPT,
+  RESTART_CONTINUE_PROMPT,
   stripHeartbeatToken,
 } from "../auto-reply/heartbeat.js";
 import { getReplyFromConfig } from "../auto-reply/reply.js";
@@ -247,11 +248,20 @@ async function restoreHeartbeatUpdatedAt(params: {
 function normalizeHeartbeatReply(
   payload: ReplyPayload,
   responsePrefix?: string,
+  opts?: { skipTokenFilter?: boolean },
 ) {
-  const stripped = stripHeartbeatToken(payload.text);
   const hasMedia = Boolean(
     payload.mediaUrl || (payload.mediaUrls?.length ?? 0) > 0,
   );
+  // For restart prompts, don't filter HEARTBEAT_OK tokens
+  if (opts?.skipTokenFilter) {
+    let finalText = payload.text?.trim() ?? "";
+    if (responsePrefix && finalText && !finalText.startsWith(responsePrefix)) {
+      finalText = `${responsePrefix} ${finalText}`;
+    }
+    return { shouldSkip: !finalText && !hasMedia, text: finalText, hasMedia };
+  }
+  const stripped = stripHeartbeatToken(payload.text);
   if (stripped.shouldSkip && !hasMedia) {
     return {
       shouldSkip: true,
@@ -326,10 +336,12 @@ export async function runHeartbeatOnce(opts: {
   deps?: HeartbeatDeps;
 }): Promise<HeartbeatRunResult> {
   const cfg = opts.cfg ?? loadConfig();
-  if (!heartbeatsEnabled) {
+  const isRestartReason = opts.reason === "restart";
+  // Allow restart continuation even when heartbeats are disabled
+  if (!heartbeatsEnabled && !isRestartReason) {
     return { status: "skipped", reason: "disabled" };
   }
-  if (!resolveHeartbeatIntervalMs(cfg)) {
+  if (!resolveHeartbeatIntervalMs(cfg) && !isRestartReason) {
     return { status: "skipped", reason: "disabled" };
   }
 
@@ -347,18 +359,19 @@ export async function runHeartbeatOnce(opts: {
     lastTo: entry?.lastTo,
     lastChannel: entry?.lastChannel,
   });
-  const prompt = resolveHeartbeatPrompt(cfg);
+  const isRestart = opts.reason === "restart";
+  const prompt = isRestart ? RESTART_CONTINUE_PROMPT : resolveHeartbeatPrompt(cfg);
   const ctx = {
     Body: prompt,
     From: sender,
     To: sender,
-    Surface: "heartbeat",
+    Surface: isRestart ? "restart" : "heartbeat",
   };
 
   try {
     const replyResult = await getReplyFromConfig(
       ctx,
-      { isHeartbeat: true },
+      { isHeartbeat: !isRestart },
       cfg,
     );
     const replyPayload = resolveHeartbeatReplyPayload(replyResult);
@@ -385,6 +398,7 @@ export async function runHeartbeatOnce(opts: {
     const normalized = normalizeHeartbeatReply(
       replyPayload,
       cfg.messages?.responsePrefix,
+      { skipTokenFilter: isRestart },
     );
     if (normalized.shouldSkip && !normalized.hasMedia) {
       await restoreHeartbeatUpdatedAt({

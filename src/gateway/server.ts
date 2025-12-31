@@ -6241,6 +6241,13 @@ export async function startGatewayServer(
     logProviders.info("skipping provider start (CLAWDIS_SKIP_PROVIDERS=1)");
   }
 
+  // Auto-continue conversation on restart (enabled by default)
+  const continueOnRestart = cfgAtStart.agent?.heartbeat?.continueOnRestart !== false;
+  if (continueOnRestart) {
+    enqueueSystemEvent("Gateway restarted. Continue the conversation where you left off.");
+    requestHeartbeatNow({ reason: "restart", coalesceMs: 2000 });
+  }
+
   return {
     close: async (opts) => {
       const reasonRaw =

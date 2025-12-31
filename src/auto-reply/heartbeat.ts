@@ -1,6 +1,8 @@
 import { HEARTBEAT_TOKEN } from "./tokens.js";
 
 export const HEARTBEAT_PROMPT = "HEARTBEAT";
+export const RESTART_CONTINUE_PROMPT =
+  "The gateway just restarted. Send a brief message to your human letting them know you're back online and ready to continue. Do NOT reply with HEARTBEAT_OK - this requires a real response.";
 
 export function stripHeartbeatToken(raw?: string) {
   if (!raw) return { shouldSkip: true, text: "" };
